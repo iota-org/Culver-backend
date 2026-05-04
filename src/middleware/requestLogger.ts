@@ -20,7 +20,7 @@ export const requestLogger = (
     } else if (status >= 400) {
       console.warn(log);
     } else {
-      console.warn(log);
+      console.log(log);
     }
   });
 

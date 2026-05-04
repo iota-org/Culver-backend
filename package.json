@@ -5,7 +5,13 @@
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "knex": "knex --knexfile knexfile.ts",
+    "migrate:make": "knex --knexfile knexfile.ts migrate:make -x ts",
+    "migrate:latest": "knex --knexfile knexfile.ts migrate:latest",
+    "migrate:rollback": "knex --knexfile knexfile.ts migrate:rollback",
+    "seed:make": "knex --knexfile knexfile.ts seed:make -x ts",
+    "seed:run": "knex --knexfile knexfile.ts seed:run"
   },
   "dependencies": {
     "bullmq": "^5.1.1",
