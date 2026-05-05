@@ -1,7 +1,10 @@
 import { Router, Request, Response } from 'express';
+import { usersRouter } from './users.routes';
 
 export const v1Router = Router();
 
 v1Router.get('/', (_req: Request, res: Response) => {
   res.status(200).json({ message: 'Culver API v1' });
 });
+
+v1Router.use('/users', usersRouter);
