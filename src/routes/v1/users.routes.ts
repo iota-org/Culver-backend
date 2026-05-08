@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { asyncWrapper } from '../../middleware/asyncWrapper';
 import { AppError } from '../../middleware/errorHandler';
+import { requireAuth } from '../../middleware/requireAuth';
 import { validate } from '../../middleware/validate';
 import { usersModel } from '../../db/models/users.model';
 
@@ -19,13 +20,11 @@ const updateMeBodySchema = z.object({
 
 usersRouter.patch(
   '/me',
+  asyncWrapper(requireAuth),
   validate(updateMeBodySchema, 'body'),
   asyncWrapper(async (req: Request, res: Response) => {
-    const userId = req.header('x-user-id');
-
-    if (!userId) {
-      throw new AppError('Missing x-user-id header', 401);
-    }
+    const userId = req.user?.id;
+    if (!userId) throw new AppError('Unauthorized', 401);
 
     const updatedUser = await usersModel.updateProfile(userId, req.body);
 
