@@ -2,9 +2,12 @@ import express, { Application, Request, Response } from 'express';
 import { v1Router } from './routes/v1/index';
 import { requestLogger } from './middleware/requestLogger';
 import { errorHandler } from './middleware/errorHandler';
+import cors from 'cors';
 
 const app: Application = express();
 
+// added CORS middleware to allow cross-origin requests from the frontend
+app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
