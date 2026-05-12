@@ -44,6 +44,12 @@ export const conversationMembersModel = {
       .first();
   },
 
+  // added isMember method to check if a user is a member of a conversation
+  async isMember(conversationId: string, userId: string): Promise<boolean> {
+    const member = await this.findByConversationAndUser(conversationId, userId);
+    return member !== undefined;
+  },
+
   async create(
     input: CreateConversationMemberInput,
   ): Promise<ConversationMemberRow> {
