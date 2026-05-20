@@ -45,6 +45,18 @@ export const messageStatusModel = {
     return messageStatus;
   },
 
+  async createMany(inputs: CreateMessageStatusInput[]): Promise<MessageStatusRow[]> {
+  if (inputs.length === 0) {
+    return [];
+  }
+
+  return db<MessageStatusRow>('message_status')
+    .insert(inputs)
+    .onConflict(['message_id', 'recipient_id'])
+    .ignore()
+    .returning('*');
+},
+
   async markDelivered(
     messageId: string,
     recipientId: string,

@@ -3,6 +3,7 @@ import { socketAuth } from './middleware/socketAuth';
 import { registerConnection, removeConnection } from './registry';
 import { registerConversationHandlers } from './handlers/conversationHandlers';
 import { registerTypingHandlers } from './handlers/typingHandlers';
+import { registerMessageHandlers } from './handlers/messageHandlers';
 
 export const registerSocketHandlers = (io: Server): void => {
   io.use(socketAuth);
@@ -17,6 +18,7 @@ export const registerSocketHandlers = (io: Server): void => {
     //registering handlers for the socket
     registerConversationHandlers(socket);
     registerTypingHandlers(socket);
+    registerMessageHandlers(io, socket);
 
     socket.on('disconnect', async () => {
       console.warn(`User disconnected: ${user.id} (${socket.id})`);

@@ -25,6 +25,12 @@ export type CreateMessageInput = {
   sent_at: Date;
 };
 
+export type MessagePaginationInput = {
+  conversationId: string;
+  before?: Date;
+  limit?: number;
+};
+
 export const messagesModel = {
   async findById(id: string): Promise<MessageRow | undefined> {
     return db<MessageRow>('messages').where({ id }).first();
@@ -47,6 +53,23 @@ export const messagesModel = {
 
     return message;
   },
+
+  async findByConversationPaginated(
+  input: MessagePaginationInput,
+): Promise<MessageRow[]> {
+  const limit = input.limit ?? 50;
+
+  const query = db<MessageRow>('messages')
+    .where({ conversation_id: input.conversationId })
+    .orderBy('sent_at', 'desc')
+    .limit(limit);
+
+  if (input.before) {
+    query.andWhere('sent_at', '<', input.before);
+  }
+
+  return query;
+},
 
   async softDeleteById(id: string): Promise<MessageRow | undefined> {
     const [message] = await db<MessageRow>('messages')
