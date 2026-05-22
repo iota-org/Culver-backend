@@ -5,8 +5,8 @@ import { conversationMembersModel } from '../../db/models/conversation-members.m
 import { messageStatusModel } from '../../db/models/message-status.model';
 import { messagesModel } from '../../db/models/messages.model';
 import { AppError } from '../../middleware/errorHandler';
+import { queueNotification } from '../../queues';
 import { isUserOnline } from '../registry';
-import { queueNotification } from '../../queues/index';
 
 const sendMessageSchema = z.object({
   conversationId: z.string().uuid(),
@@ -29,6 +29,9 @@ type SocketCallback<T = unknown> = (response: {
   data?: T;
 }) => void;
 
+/**
+ * Registers message send and status event handlers for an authenticated socket.
+ */
 export const registerMessageHandlers = (io: Server, socket: Socket): void => {
   const user = socket.data.user;
 
@@ -52,6 +55,10 @@ export const registerMessageHandlers = (io: Server, socket: Socket): void => {
           parsed.conversationId,
         );
 
+        const recipients = members.filter(
+          (member) => member.user_id !== user.id,
+        );
+
         const message = await messagesModel.create({
           id: randomUUID(),
           conversation_id: parsed.conversationId,
@@ -64,10 +71,6 @@ export const registerMessageHandlers = (io: Server, socket: Socket): void => {
           sent_at: parsed.sentAt ? new Date(parsed.sentAt) : new Date(),
         });
 
-        const recipients = members.filter(
-          (member) => member.user_id !== user.id,
-        );
-
         const recipientStatuses = recipients.map((member) => ({
           id: randomUUID(),
           message_id: message.id,
@@ -79,32 +82,44 @@ export const registerMessageHandlers = (io: Server, socket: Socket): void => {
 
         const statuses = await messageStatusModel.createMany(recipientStatuses);
 
-        // Emit to the conversation room
+        const offlineRecipients = await Promise.all(
+          recipients.map(async (member) => {
+            const online = await isUserOnline(member.user_id);
+
+            if (online) {
+              return null;
+            }
+
+            await queueNotification({
+              messageId: message.id,
+              conversationId: parsed.conversationId,
+              senderId: user.id,
+              recipientId: member.user_id,
+              messageType: message.message_type,
+              sentAt: message.sent_at.toISOString(),
+            });
+
+            return member.user_id;
+          }),
+        ).then((recipientIds) =>
+          recipientIds.filter(
+            (recipientId): recipientId is string => recipientId !== null,
+          ),
+        );
+
         io.to(parsed.conversationId).emit('message:new', {
           message,
           statuses,
         });
 
-        // Queue notifications for offline recipients
-        await Promise.all(
-          recipients.map(async (member) => {
-            const online = await isUserOnline(member.user_id);
-
-            if (!online) {
-              await queueNotification({
-                messageId: message.id,
-                conversationId: parsed.conversationId,
-                senderId: user.id,
-                recipientId: member.user_id,
-                messageType: parsed.messageType,
-                sentAt: message.sent_at.toISOString(),
-              });
-            }
-          }),
-        );
-
         if (callback) {
-          callback({ data: { message, statuses } });
+          callback({
+            data: {
+              message,
+              statuses,
+              offlineRecipients,
+            },
+          });
         }
       } catch (err) {
         const message =
