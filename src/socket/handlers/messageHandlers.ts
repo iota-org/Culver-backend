@@ -5,6 +5,8 @@ import { conversationMembersModel } from '../../db/models/conversation-members.m
 import { messageStatusModel } from '../../db/models/message-status.model';
 import { messagesModel } from '../../db/models/messages.model';
 import { AppError } from '../../middleware/errorHandler';
+import { isUserOnline } from '../registry';
+import { queueNotification } from '../../queues/index';
 
 const sendMessageSchema = z.object({
   conversationId: z.string().uuid(),
@@ -62,31 +64,47 @@ export const registerMessageHandlers = (io: Server, socket: Socket): void => {
           sent_at: parsed.sentAt ? new Date(parsed.sentAt) : new Date(),
         });
 
-        const recipientStatuses = members
-          .filter((member) => member.user_id !== user.id)
-          .map((member) => ({
-            id: randomUUID(),
-            message_id: message.id,
-            recipient_id: member.user_id,
-            status: 'sent',
-            delivered_at: null,
-            read_at: null,
-          }));
+        const recipients = members.filter(
+          (member) => member.user_id !== user.id,
+        );
+
+        const recipientStatuses = recipients.map((member) => ({
+          id: randomUUID(),
+          message_id: message.id,
+          recipient_id: member.user_id,
+          status: 'sent',
+          delivered_at: null,
+          read_at: null,
+        }));
 
         const statuses = await messageStatusModel.createMany(recipientStatuses);
 
+        // Emit to the conversation room
         io.to(parsed.conversationId).emit('message:new', {
           message,
           statuses,
         });
 
+        // Queue notifications for offline recipients
+        await Promise.all(
+          recipients.map(async (member) => {
+            const online = await isUserOnline(member.user_id);
+
+            if (!online) {
+              await queueNotification({
+                messageId: message.id,
+                conversationId: parsed.conversationId,
+                senderId: user.id,
+                recipientId: member.user_id,
+                messageType: parsed.messageType,
+                sentAt: message.sent_at.toISOString(),
+              });
+            }
+          }),
+        );
+
         if (callback) {
-          callback({
-            data: {
-              message,
-              statuses,
-            },
-          });
+          callback({ data: { message, statuses } });
         }
       } catch (err) {
         const message =
@@ -123,10 +141,10 @@ export const registerMessageHandlers = (io: Server, socket: Socket): void => {
         const existingMessage = await messagesModel.findById(parsed.messageId);
 
         if (
-        !existingMessage ||
-        existingMessage.conversation_id !== parsed.conversationId
+          !existingMessage ||
+          existingMessage.conversation_id !== parsed.conversationId
         ) {
-        throw new AppError('Message not found', 404);
+          throw new AppError('Message not found', 404);
         }
 
         const message =

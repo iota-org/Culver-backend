@@ -2,13 +2,13 @@ import './config/env';
 import http from 'http';
 import app from './app';
 import { initSocket } from './config/socket';
-import { registerSocketHandlers } from './socket';
+// import { redisClient, redisSubscriber } from './config/redis';
+import { registerSocketHandlers } from './socket/index';
+import './queues/notification.worker';
 
 const PORT = process.env.PORT || 3000;
 
-// Create HTTP server and initialize Socket.io
 const httpServer = http.createServer(app);
-
 const io = initSocket(httpServer);
 
 registerSocketHandlers(io);

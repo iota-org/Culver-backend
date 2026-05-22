@@ -8,6 +8,7 @@ export type AttachmentRow = {
   file_size_bytes: number;
   encrypted_key: string;
   thumbnail_url: string | null;
+  public_id: string | null;
   created_at: Date;
 };
 
@@ -19,6 +20,7 @@ export type CreateAttachmentInput = {
   file_size_bytes: number;
   encrypted_key: string;
   thumbnail_url?: string | null;
+  public_id?: string | null;
 };
 
 export const attachmentsModel = {

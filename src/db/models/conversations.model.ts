@@ -53,44 +53,44 @@ export const conversationsModel = {
   },
 
   async findForUserWithLastMessageAndUnreadCount(
-  userId: string,
-): Promise<ConversationListItem[]> {
-  const rows = await db('conversation_members as cm')
-    .join('conversations as c', 'c.id', 'cm.conversation_id')
-    .leftJoin(
-      db('messages')
-        .select(
-          'messages.id',
-          'messages.conversation_id',
-          'messages.sender_id',
-          'messages.ciphertext',
-          'messages.message_type',
-          'messages.sent_at',
-        )
-        .distinctOn('messages.conversation_id')
-        .orderBy('messages.conversation_id')
-        .orderBy('messages.sent_at', 'desc')
-        .as('last_message'),
-      'last_message.conversation_id',
-      'c.id',
-    )
-    .where('cm.user_id', userId)
-    .orderBy('c.updated_at', 'desc')
-    .select<ConversationListItem[]>([
-      'c.id',
-      'c.type',
-      'c.name',
-      'c.avatar_url',
-      'c.created_by',
-      'c.created_at',
-      'c.updated_at',
-      db.raw('last_message.id as last_message_id'),
-      db.raw('last_message.ciphertext as last_message_ciphertext'),
-      db.raw('last_message.message_type as last_message_type'),
-      db.raw('last_message.sender_id as last_message_sender_id'),
-      db.raw('last_message.sent_at as last_message_sent_at'),
-      db.raw(
-        `(
+    userId: string,
+  ): Promise<ConversationListItem[]> {
+    const rows = await db('conversation_members as cm')
+      .join('conversations as c', 'c.id', 'cm.conversation_id')
+      .leftJoin(
+        db('messages')
+          .select(
+            'messages.id',
+            'messages.conversation_id',
+            'messages.sender_id',
+            'messages.ciphertext',
+            'messages.message_type',
+            'messages.sent_at',
+          )
+          .distinctOn('messages.conversation_id')
+          .orderBy('messages.conversation_id')
+          .orderBy('messages.sent_at', 'desc')
+          .as('last_message'),
+        'last_message.conversation_id',
+        'c.id',
+      )
+      .where('cm.user_id', userId)
+      .orderByRaw('last_message.sent_at DESC NULLS LAST')
+      .select<ConversationListItem[]>([
+        'c.id',
+        'c.type',
+        'c.name',
+        'c.avatar_url',
+        'c.created_by',
+        'c.created_at',
+        'c.updated_at',
+        db.raw('last_message.id as last_message_id'),
+        db.raw('last_message.ciphertext as last_message_ciphertext'),
+        db.raw('last_message.message_type as last_message_type'),
+        db.raw('last_message.sender_id as last_message_sender_id'),
+        db.raw('last_message.sent_at as last_message_sent_at'),
+        db.raw(
+          `(
           SELECT COUNT(ms.id)::int
           FROM message_status ms
           JOIN messages m ON m.id = ms.message_id
@@ -98,12 +98,12 @@ export const conversationsModel = {
           AND ms.recipient_id = ?
           AND ms.status <> 'read'
         ) as unread_count`,
-        [userId],
-      ),
-    ]);
+          [userId],
+        ),
+      ]);
 
-  return rows;
-},
+    return rows;
+  },
 
   async updateById(
     id: string,

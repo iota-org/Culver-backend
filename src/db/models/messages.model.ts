@@ -13,6 +13,11 @@ export type MessageRow = {
   created_at: Date;
 };
 
+export type MessageWithStatus = MessageRow & {
+  recipient_status?: string | null;
+  recipient_read_at?: Date | null;
+};
+
 export type CreateMessageInput = {
   id: string;
   conversation_id: string;
@@ -27,6 +32,7 @@ export type CreateMessageInput = {
 
 export type MessagePaginationInput = {
   conversationId: string;
+  userId?: string;
   before?: Date;
   limit?: number;
 };
@@ -55,21 +61,61 @@ export const messagesModel = {
   },
 
   async findByConversationPaginated(
-  input: MessagePaginationInput,
-): Promise<MessageRow[]> {
-  const limit = input.limit ?? 50;
+    input: MessagePaginationInput,
+  ): Promise<MessageWithStatus[]> {
+    const limit = input.limit ?? 50;
 
-  const query = db<MessageRow>('messages')
-    .where({ conversation_id: input.conversationId })
-    .orderBy('sent_at', 'desc')
-    .limit(limit);
+    let query = db('messages as m');
 
-  if (input.before) {
-    query.andWhere('sent_at', '<', input.before);
-  }
+    if (input.userId) {
+      query = query
+        .leftJoin('message_status as ms', function () {
+          this.on('m.id', '=', 'ms.message_id').andOn(
+            'ms.recipient_id',
+            '=',
+            db.raw('?', [input.userId!]),
+          );
+        })
+        .select(
+          'm.id',
+          'm.conversation_id',
+          'm.sender_id',
+          'm.ciphertext',
+          'm.message_type',
+          'm.reply_to_id',
+          'm.status',
+          'm.is_deleted',
+          'm.sent_at',
+          'm.created_at',
+          'ms.status as recipient_status',
+          'ms.read_at as recipient_read_at',
+        );
+    } else {
+      query = query.select(
+        'm.id',
+        'm.conversation_id',
+        'm.sender_id',
+        'm.ciphertext',
+        'm.message_type',
+        'm.reply_to_id',
+        'm.status',
+        'm.is_deleted',
+        'm.sent_at',
+        'm.created_at',
+      );
+    }
 
-  return query;
-},
+    query = query
+      .where('m.conversation_id', input.conversationId)
+      .orderBy('m.sent_at', 'desc')
+      .limit(limit);
+
+    if (input.before) {
+      query = query.andWhere('m.sent_at', '<', input.before);
+    }
+
+    return query;
+  },
 
   async softDeleteById(id: string): Promise<MessageRow | undefined> {
     const [message] = await db<MessageRow>('messages')
